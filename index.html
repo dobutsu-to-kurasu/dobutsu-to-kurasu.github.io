@@ -195,6 +195,9 @@ table.st th{font-size:11px;color:var(--sub);font-weight:700}
 @media (max-width:380px){h1{font-size:28px}.overlay .ct{font-size:28px}.say{font-size:15px}}
 /* ---- phones / touch ---- */
 html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+html,body{overscroll-behavior-y:none}
+.stage,.hero{touch-action:none;overscroll-behavior:contain;-webkit-touch-callout:none}
+.endcard{text-align:center;padding:26px 20px}.endcard h2{font-size:24px;line-height:1.5;margin:8px 0 6px}.endcard .lead{margin-bottom:16px}
 .btn,.chip,.sp,.lk button,#sndBtn,.stage,.poop,.choices{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 textarea,#srvUrl{font-size:16px!important}
 input[type=range]{height:34px}
@@ -312,12 +315,17 @@ input[type=range]{height:34px}
 
 <!-- ========== RESULT ========== -->
 <section class="screen" id="s-result">
-  <h2>ご協力ありがとうございました</h2>
-  <p class="lead"><span id="sendStatus">回答は記録されました。</span>体験の前と後で、あなたの気持ちはこんなふうに動きました。</p>
+  <div class="card endcard">
+    <svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="var(--accent-l)"/><path d="M14 24.5l7 7 13-14" fill="none" stroke="var(--accent)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h2>ありがとうございました。<br>これで終了です。</h2>
+    <p class="lead" id="sendStatus">回答は記録されました。</p>
+    <button class="btn" id="backTop" type="button">はじめに戻る</button>
+  </div>
+  <p class="lead" style="margin-top:20px">よろしければ、あなたの結果もご覧ください。体験の前と後で、あなたの気持ちはこんなふうに動きました。</p>
   <div class="card"><div class="legend"><span><i style="background:#B9A996"></i>体験前</span><span><i style="background:var(--accent)"></i>体験後</span><span style="margin-left:auto">1＝そう思わない … 5＝そう思う</span></div><div class="db" id="myDb"></div></div>
   <div class="card"><div class="qn">知っていることクイズ</div><div id="myQuiz"></div></div>
   <div class="card"><div class="qn">あなたの選択</div><div class="choicelog" id="myLog"></div></div>
-  <div style="margin-top:18px"><button class="btn" id="againBtn">次の方へ（はじめに戻る）</button></div>
+  <div style="margin-top:18px"><button class="btn" id="againBtn">はじめに戻る</button></div>
 </section>
 
 <!-- ========== ADMIN LOCK ========== -->
@@ -2270,6 +2278,10 @@ function renderResult(){SND.music('happy');SND.fanfare();
      return `<div class="qres"><div>K${i+1}. ${quizText(q)}</div><div>答え：<span class="a">${q.opts[sp][q.ans[sp]]}</span>　<span class="${ok?'ok':'ng'}">${ok?'正解':(v===-1?'わからない':'不正解')}</span></div><div class="muted">${q.why[sp]}</div></div>`}).join('')}
   const b=R.beh;$('#myLog').innerHTML=[['参加者ID',R.pid||'–'],['いっしょに暮らした動物',S.kind+'（'+S.name+'）'],['なでた量',`${b.petDist} px相当`],[S.foodLabel,LBL[b.humanFood]],[S.exLabel,LBL[b.exercise]],...(b.poop?[['散歩中のうんち',LBL[b.poop]]]:[]),...(b.pounces!=null?[['猫じゃらしで飛びついた回数',b.pounces+'回']]:[]),[S.troubleLabel,LBL[b.trouble]],['年間費用の予想',`${b.costGuess}万円（目安 約${S.cost}万円）`]].map(x=>`<div><span>${x[0]}</span><b>${x[1]}</b></div>`).join('');
 }
+$('#backTop').onclick=()=>$('#againBtn').click();
+// スマホ：犬・猫の枠の中を触っているあいだは、画面がスクロール・拡大しないようにする（iPhone は CSS の touch-action:none に対応していないため）
+['#stage','.hero'].forEach(sel=>{const el=$(sel);if(!el)return;
+  ['touchstart','touchmove'].forEach(ev=>el.addEventListener(ev,e=>{if(e.cancelable)e.preventDefault()},{passive:false}))});
 $('#againBtn').onclick=()=>{R=newRecord();$('#pidIn').value='';S=SPECIES.dog;$$('.sp').forEach(b=>b.classList.remove('on'));$('#heroTitle').innerHTML='こむぎと<br>暮らす';$('#stepName').textContent='動物';if(heroDog.setSpecies)heroDog.setSpecies('dog');if(dog.setSpecies)dog.setSpecies('dog');$('#agree').checked=false;$$('.chip').forEach(c=>c.classList.remove('on'));$('#freeText').value='';$('#preNext').disabled=true;$('#postNext').disabled=true;checkIntro();
   dog.setAge(0);dog.setMood('idle');curBg=null;$('#bg').innerHTML='';show('s-intro')};
 
