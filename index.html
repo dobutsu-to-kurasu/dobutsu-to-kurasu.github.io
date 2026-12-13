@@ -385,7 +385,7 @@ function lerpColor(a,b,t){const A=hex2rgb(a),B=hex2rgb(b);return'rgb('+A.map((v,
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.remove('show'),2200)}
 function svgPt(svg,e){const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;const m=svg.getScreenCTM();return m?p.matrixTransform(m.inverse()):{x:0,y:0}}
 function show(id){$$('.screen').forEach(s=>s.classList.toggle('active',s.id===id));document.body.classList.toggle('paw',id!=='s-intro');
-  if(id!=='s-story'&&id!=='s-result')SND.music(null);window.scrollTo({top:0,behavior:'smooth'})}
+  const BGM={'s-intro':'calm','s-pre':'calm','s-post':'calm','s-result':'happy'};if(id in BGM)SND.music(BGM[id]);else if(id!=='s-story')SND.music(null);window.scrollTo({top:0,behavior:'smooth'})}
 
 /* =========================================================
    Sound — animal voices, effects and music, all generated in the browser
@@ -436,8 +436,14 @@ const SND=(()=>{
   const pick=a=>a[Math.random()*a.length|0];
   try{on=localStorage.getItem('komugi_sound')!=='off'}catch(e){}
   const mtof=m=>440*Math.pow(2,(m-69)/12);
+  // iPhone などで確実に音を出せるように、タップの最中に無音を1回鳴らして音の準備を始める
+  function unlock(){
+    try{const b=ctx.createBuffer(1,1,22050),s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start(0)}catch(e){}
+    if(ctx.state!=='running'&&!document.hidden){try{const p=ctx.resume();if(p&&p.catch)p.catch(()=>{})}catch(e){}}}
   function init(){
-    if(ctx){if(ctx.state==='suspended'&&!document.hidden)ctx.resume();return true}
+    if(ctx){if(ctx.state!=='running')unlock();return true}
+    // iPhone：マナーモード（消音スイッチ）でも音が出るようにする（対応しているブラウザのみ）
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
     const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;
     try{ctx=new AC()}catch(e){return false}
     master=ctx.createGain();master.gain.value=on?.85:0;master.connect(ctx.destination);
@@ -445,7 +451,7 @@ const SND=(()=>{
     musicBus=ctx.createGain();musicBus.gain.value=0;musicBus.connect(comp);
     sfxBus=ctx.createGain();sfxBus.gain.value=.9;sfxBus.connect(comp);
     noiseBuf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    loadClips();if(want)startMusic(want);
+    loadClips();unlock();if(want)startMusic(want);
     return true}
   const ok=()=>ctx&&on&&ctx.state==='running';
   const now=()=>ctx.currentTime+.01;
@@ -548,9 +554,13 @@ const SND=(()=>{
   function setOn(v){on=v;try{localStorage.setItem('komugi_sound',v?'on':'off')}catch(e){}
     if(ctx){master.gain.setTargetAtTime(v?.85:0,ctx.currentTime,.05);if(!v){fx.pour(false);fx.rain(false)}}
     const b=document.getElementById('sndBtn');if(b){b.classList.toggle('off',!v);b.setAttribute('aria-label',v?'音をオフにする':'音をオンにする');b.title=v?'音：オン':'音：オフ'}}
-  ['pointerdown','pointerup','touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,init,true));
+  ['pointerdown','touchstart','pointerup','touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,init,true));
   document.addEventListener('visibilitychange',()=>{if(!ctx)return;document.hidden?ctx.suspend():ctx.resume()});
-  return{voice,music,setOn,get on(){return on},...fx}
+  // 音の準備がまだなら、準備ができてから鳴らす（最初のタップの音が消えないように）
+  const later=f=>(...a)=>{if(!ctx||!on)return;if(ctx.state==='running')return f(...a);unlock();
+    try{const p=ctx.resume();if(p&&p.then)p.then(()=>{if(ctx.state==='running')f(...a)}).catch(()=>{})}catch(e){}};
+  const wrapped={};for(const k in fx)wrapped[k]=(k==='pour'||k==='rain')?fx[k]:later(fx[k]);
+  return{voice:later(voice),music,setOn,get on(){return on},...wrapped}
 })();
 
 /* =========================================================
@@ -1592,12 +1602,12 @@ function pidState(){const v=$('#pidIn').value.trim(),m=$('#pidMsg');
   m.textContent='ID：'+v.slice(0,2)+'月生まれ・'+v.slice(2,4)+'歳・好きな数字 '+v.slice(4);m.style.color='var(--green)';return true}
 function checkIntro(){$('#startBtn').disabled=!(pidState()&&$('#agree').checked&&R.species&&['age','gender','dogExp','catExp','otherExp'].every(k=>R.profile[k]))}
 $('#pidIn').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[^0-9]/g,'').slice(0,6);checkIntro()});
-function pickSpecies(sp){R.species=sp;S=SPECIES[sp];$$('.sp').forEach(b=>b.classList.toggle('on',b.dataset.sp===sp));
+function pickSpecies(sp){R.species=sp;S=SPECIES[sp];SND.voice(sp==='cat'?'ニャーン':'ワン！');$$('.sp').forEach(b=>b.classList.toggle('on',b.dataset.sp===sp));
   $('#heroTitle').innerHTML=S.name+'と<br>暮らす';$('#stepName').textContent=S.name;if(heroDog.setSpecies){heroDog.setSpecies(sp);heroDog.bounce(300)}checkIntro()}
 $$('.sp').forEach(b=>b.onclick=()=>pickSpecies(b.dataset.sp));
 $('#startBtn').onclick=()=>{R.pid=$('#pidIn').value.trim();R.startedAt=new Date().toISOString();if(dog.setSpecies)dog.setSpecies(R.species);renderLikert($('#preList'),ITEMS,R.pre,checkPre,'Q');renderQuiz($('#preQuiz'),R.quizPre,checkPre,'知っていることクイズ（体験の前）');checkPre();show('s-pre')};
 document.addEventListener('click',e=>{if(e.target.closest('.btn,.chip,.sp,.lk button,#sndBtn'))SND.click()});
-$('#sndBtn').onclick=()=>SND.setOn(!SND.on);SND.setOn(SND.on);
+$('#sndBtn').onclick=()=>SND.setOn(!SND.on);SND.setOn(SND.on);SND.music('calm');
 $('#preNext').onclick=()=>{show('s-story');runStory()};
 
 // hero dog
@@ -1639,7 +1649,7 @@ function attachPetting(svg,dog,fx,hand,opt){
         st.onPet&&st.onPet(d)}}
     st.last=p}
   svg.addEventListener('pointerdown',e=>{st.down=true;st.last=svgPt(svg,e);try{svg.setPointerCapture(e.pointerId)}catch(_){};
-    if(opt.hero){const p=st.last;if(dog.hit(p.x,p.y,e)){dog.bounce(260);for(let i=0;i<3;i++)heart(fx,p.x+rand(-20,20),p.y-10)}}
+    if(opt.hero){const p=st.last;if(dog.hit(p.x,p.y,e)){dog.bounce(260);if(performance.now()-(st.vt||0)>1200){st.vt=performance.now();SND.voice(S.cat?'ニャッ！':'ワン！')}for(let i=0;i<3;i++)heart(fx,p.x+rand(-20,20),p.y-10)}}
     move(e)});
   svg.addEventListener('pointermove',move);
   const up=()=>{st.down=false};svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
