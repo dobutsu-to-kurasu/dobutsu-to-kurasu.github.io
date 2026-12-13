@@ -1513,7 +1513,10 @@ function newRecord(){return{id:'P'+Date.now().toString(36).toUpperCase().slice(-
    ─ 下の url に、Apps Script のウェブアプリURL（…/exec）を貼り付けてください。
    ─ key は Apps Script 側の STUDY_KEY と同じ文字列にしてください。
    ========================================================= */
-const SERVER={url:'',key:'komugi-study-2026'};
+// 回答の送り先：Googleフォーム（受信用）。Code.gs の createReceiverForm を実行すると、ここに入れる値がログに出る
+const SERVER={formUrl:'https://docs.google.com/forms/d/e/1FAIpQLSdIy4M8aAUlqnAxMgG_8sQCAdUCHlMItiia7ryX38MpG6lHSA/formResponse',pidEntry:'entry.1630529429',dataEntry:'entry.1495512759',
+  // （予備）Apps Script ウェブアプリに直接送る場合の送り先
+  url:'',key:'komugi-study-2026'};
 const STORE='komugi_study_v1';
 function loadAll(){try{return JSON.parse(localStorage.getItem(STORE)||'[]')}catch(e){return memStore}}
 let memStore=[];
@@ -2187,14 +2190,19 @@ $('#postNext').onclick=async()=>{R.free=$('#freeText').value.trim();R.finishedAt
   renderResult();show('s-result')};
 /* ---------- server send ---------- */
 const QUEUE='komugi_queue_v1',URLKEY='komugi_server_url';
-function serverURL(){let u='';try{u=localStorage.getItem(URLKEY)||''}catch(e){}return(u||SERVER.url||'').trim()}
+function serverURL(){let u='';try{u=localStorage.getItem(URLKEY)||''}catch(e){}return(u||SERVER.formUrl||SERVER.url||'').trim()}
 function loadQ(){try{return JSON.parse(localStorage.getItem(QUEUE)||'[]')}catch(e){return memQ}}
 let memQ=[];
 function saveQ(a){memQ=a;try{localStorage.setItem(QUEUE,JSON.stringify(a))}catch(e){}}
 function flatRow(r){const{cols,vals}=toCSV(null);const v=vals(r);const o={};cols.forEach((c,i)=>o[c]=v[i]==null?'':v[i]);return o}
 async function postRow(row){const url=serverURL();if(!url)throw new Error('no-url');
   const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
-  try{const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:SERVER.key,row}),redirect:'follow',signal:ctl.signal});
+  try{
+    if(/\/forms\/.+\/formResponse/.test(url)){
+      // Googleフォームへ送信（返事は読めない仕組みなので、通信できれば送信済みとする）
+      const body=new URLSearchParams();body.append(SERVER.pidEntry,row.pid||'');body.append(SERVER.dataEntry,JSON.stringify(row));
+      await fetch(url,{method:'POST',mode:'no-cors',body,signal:ctl.signal});return{ok:true,form:true}}
+    const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:SERVER.key,row}),redirect:'follow',signal:ctl.signal});
     const j=await res.json();if(!j.ok)throw new Error(j.error||'server-error');return j}finally{clearTimeout(to)}}
 async function submitRecord(r){
   if(!serverURL()){const all=loadAll();all.push(r);saveAll(all);return'local'}
@@ -2276,8 +2284,8 @@ function renderServer(){const url=serverURL(),q=loadQ().length;
   $('#srvFlush').disabled=!url||!q;$('#srvTest').disabled=!url;
   $('#adminLead').textContent=url?'回答はスプレッドシートに保存されます。下の集計は、この端末に残っている回答（サーバー未設定時の回答）だけが対象です。':'この端末（ブラウザ）に保存された回答です。複数人に同じ端末で体験してもらい、最後にCSVで書き出してください。'}
 $('#srvFlush').onclick=async()=>{const r=await flushQueue();toast(r.left?`${r.sent}件送信、${r.left}件は送信できませんでした`:`${r.sent}件を送信しました`);renderServer()};
-$('#srvTest').onclick=async()=>{try{const j=await postRow({id:'TEST',test:'connection'});toast(j.dup?'接続OK':'接続OK（TEST行を書き込みました）')}catch(e){toast('接続できませんでした')}};
-$('#srvSave').onclick=()=>{const u=$('#srvUrl').value.trim();if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)&&!/^http:\/\/localhost/.test(u)){toast('Apps ScriptのURLを入力してください');return}try{localStorage.setItem(URLKEY,u)}catch(e){}toast('保存しました');renderServer()};
+$('#srvTest').onclick=async()=>{try{const j=await postRow({id:'TEST',test:'connection'});toast(j.form?'TEST行を送信しました。スプレッドシートに届いたか確認してください':(j.dup?'接続OK':'接続OK（TEST行を書き込みました）'))}catch(e){toast('接続できませんでした')}};
+$('#srvSave').onclick=()=>{const u=$('#srvUrl').value.trim();if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)&&!/^https:\/\/docs\.google\.com\/forms\//.test(u)&&!/^http:\/\/localhost/.test(u)){toast('Apps Script か Googleフォームの送信先URLを入力してください');return}try{localStorage.setItem(URLKEY,u)}catch(e){}toast('保存しました');renderServer()};
 $('#srvClear').onclick=()=>{try{localStorage.removeItem(URLKEY)}catch(e){}$('#srvUrl').value='';toast('元に戻しました');renderServer()};
 let spF='all';
 function renderAdmin(){renderServer();
